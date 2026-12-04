@@ -19,7 +19,17 @@ const CHANNELS = [
   { id: 'magalu', name: 'Magalu', short: 'MG', color: '#0086FF', re: /magalu|magazine\s*luiza/i },
   { id: 'other', name: 'Outros canais', short: 'LV', color: 'var(--brand)', re: /.*/ },
 ];
-const channelOf = (canal) => CHANNELS.find((c) => c.re.test(String(canal || ''))) || CHANNELS.at(-1);
+const channelOf = (canal) => {
+  const c = CHANNELS.find((x) => x.re.test(String(canal || ''))) || CHANNELS.at(-1);
+  return c.id === 'other' && canal ? { ...c, name: String(canal).trim() } : c;
+};
+// 4) nomes em CAIXA ALTA viram "Nome Próprio"
+const SMALL = new Set(['da', 'de', 'do', 'das', 'dos', 'e']);
+const prettyName = (n) => {
+  const s = String(n || '').replace(/\s+/g, ' ').trim();
+  if (!s || s !== s.toUpperCase()) return s;
+  return s.toLowerCase().split(' ').map((w, i) => (i && SMALL.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
+};
 const KIND_ICON = { cancel: 'i-x', low: 'i-alert', out: 'i-box', restock: 'i-check', system: 'i-plug', test: 'i-bell' };
 
 function badge(e) {
@@ -205,6 +215,7 @@ function setTab(tab, { push = true } = {}) {
 }
 $$('.tabbar button').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
 $('#statusPill').addEventListener('click', () => setTab('ajustes'));
+$$('[data-goto]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.goto)));
 $('#refreshBtn').addEventListener('click', async () => {
   const b = $('#refreshBtn');
   b.classList.add('spin');
@@ -218,8 +229,9 @@ function feedItem(e) {
   const valor = e.data?.valor;
   const amount = e.kind === 'sale' || e.kind === 'cancel' ? `<span class="amount">${brl(Math.abs(valor || 0))}</span>` : '';
   const title = e.kind === 'sale' ? (e.data?.numero ? `Pedido #${esc(e.data.numero)}` : 'Nova venda') : e.kind === 'cancel' && e.data?.numero ? `Pedido #${esc(e.data.numero)} cancelado` : esc(e.title);
-  const body = e.kind === 'sale' ? [channelOf(e.data?.canal).name, e.body].filter(Boolean).join(' · ')
-    : e.kind === 'cancel' ? [e.data?.canal && channelOf(e.data.canal).name, e.data?.cliente].filter(Boolean).join(' · ') || 'Pedido cancelado na Olist'
+  const fixName = (t) => (e.data?.cliente ? String(t || '').replace(e.data.cliente, prettyName(e.data.cliente)) : t);
+  const body = e.kind === 'sale' ? [channelOf(e.data?.canal).name, fixName(e.body)].filter(Boolean).join(' · ')
+    : e.kind === 'cancel' ? [e.data?.canal && channelOf(e.data.canal).name, prettyName(e.data?.cliente)].filter(Boolean).join(' · ') || 'Pedido cancelado na Olist'
     : e.body;
   return `<li class="k-${esc(e.kind)}${isNew ? ' new' : ''}">${badge(e)}
     <div><div class="t">${title}</div>${body ? `<div class="b">${esc(body)}</div>` : ''}</div>
@@ -262,19 +274,19 @@ $('#channelFilters').addEventListener('click', (e) => {
 function renderSalesList() {
   const list = state.events.filter((e) => state.channel === 'all' || (e.kind === 'sale' && channelOf(e.data?.canal).id === state.channel));
   $('#salesList').innerHTML = list.map(feedItem).join('');
-  $('#salesEmpty').hidden = list.length > 0;
+  $('#salesEmpty').hidden = list.some((e) => e.kind !== 'system');
 }
 
 async function renderVendas() {
   const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);
-  const [events, today] = await Promise.all([
+  const [events, todayOrders] = await Promise.all([
     sb('events?select=id,kind,title,body,data,created_at&kind=in.(sale,cancel,system)&order=created_at.desc&limit=80'),
-    sb(`events?select=kind,data&kind=in.(sale,cancel)&created_at=gte.${startOfDay.toISOString()}&limit=3000`),
+    sb(`orders?select=id,valor,canal,situacao&criado_em=gte.${startOfDay.toISOString()}&limit=3000`),
   ]);
   state.events = events;
-  const sales = today.filter((e) => e.kind === 'sale');
-  const cancelled = today.filter((e) => e.kind === 'cancel').reduce((a, e) => a + Math.abs(Number(e.data?.valor || 0)), 0);
-  const total = Math.max(0, sales.reduce((a, e) => a + Number(e.data?.valor || 0), 0) - cancelled);
+  // vendas de hoje = pedidos criados hoje que não foram cancelados
+  const sales = todayOrders.filter((o) => Number(o.situacao) !== 2).map((o) => ({ data: { valor: Number(o.valor || 0), canal: o.canal } }));
+  const total = sales.reduce((a, e) => a + e.data.valor, 0);
   $('#todayDate').textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
   $('#statTotal').textContent = brl(total);
   $('#statCount').textContent = plural(sales.length, 'venda', 'vendas');
@@ -319,7 +331,7 @@ function orderItem(o, animate) {
     <span class="ch ch-${c.id}" title="${esc(c.name)}">${c.short}</span>
     <div class="num">Pedido #${esc(o.numero)}</div>
     <div class="val">${brl(o.valor)}</div>
-    <div class="who">${esc([c.name, o.cliente].filter(Boolean).join(' · '))}</div>
+    <div class="who">${esc([c.name, prettyName(o.cliente)].filter(Boolean).join(' · '))}</div>
     <div class="meta"><span class="sit ${sitClass}">${esc(SITUACAO[sit] || `Situação ${sit}`)}</span>
       ${isPending(o) && o.data_limite ? `<span class="due"><svg class="ic"><use href="#i-clock"/></svg>${dueText(o)}</span>` : ''}</div></li>`;
 }
