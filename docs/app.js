@@ -398,7 +398,7 @@ function renderStockList() {
     const min = s.use_product_minimum && Number(i.minimo) > 0 ? Number(i.minimo) : Number(s.low_stock_threshold || 0);
     const disp = Number(i.disponivel);
     const pct = min > 0 ? Math.max(4, Math.min(100, (disp / min) * 100)) : 4;
-    return `<li><div><div class="nome">${esc(i.nome)}</div><div class="sku">${esc(i.sku || 'sem SKU')} · mínimo ${esc(min)}</div></div>
+    return `<li><div class="info"><div class="nome" title="${esc(i.nome)}">${esc(i.nome)}</div><div class="sku"><b>${esc(i.sku || 'sem SKU')}</b> · mínimo ${esc(min)}</div></div>
       <div class="qty ${i.level}">${esc(disp)}<small>${i.level === 'out' ? 'zerado' : 'disponível'}</small></div>
       <div class="meter ${i.level}"><span style="width:${pct}%"></span></div></li>`;
   }).join('');
@@ -527,7 +527,10 @@ $('#checkBtn').addEventListener('click', async (e) => {
   } catch (err) { toast(err.message); } finally { b.disabled = false; refresh(); }
 });
 $('#testBtn').addEventListener('click', async () => {
-  try { const r = await api('/api/test-push', { method: 'POST' }); toast(r.sent ? `Teste enviado para ${plural(r.sent, 'aparelho', 'aparelhos')}.` : 'Nenhum aparelho com notificações ativas.'); } catch (e) { toast(e.message); }
+  try {
+    const r = await api('/api/test-push', { method: 'POST' });
+    toast(r.sent ? `Teste enviado para ${plural(r.sent, 'aparelho', 'aparelhos')}${r.falhas?.length ? ` (${r.falhas.length} com falha)` : ''}.` : r.falhas?.length ? `Falha no envio: ${r.falhas[0].status || ''} ${r.falhas[0].motivo}` : 'Nenhum aparelho com notificações ativas.', 6000);
+  } catch (e) { toast(e.message); }
 });
 $('#unsubBtn').addEventListener('click', async () => {
   try {
@@ -625,11 +628,15 @@ async function enablePush() {
     let sub = await reg.pushManager.getSubscription();
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8(state.cfg.vapidPublicKey) });
     await api('/api/subscribe', { method: 'POST', body: { subscription: sub.toJSON(), ua } });
-    await api('/api/test-push', { method: 'POST' });
-    toast('Pronto. Chegou uma notificação de teste.');
+    const t = await api('/api/test-push', { method: 'POST' });
+    if (t.sent) toast('Pronto. Notificações ativas neste aparelho.');
+    else toast(`O aparelho foi cadastrado, mas o teste não foi entregue${t.falhas?.[0] ? `: ${t.falhas[0].status || ''} ${t.falhas[0].motivo}` : ''}`, 8000);
   } catch (e) {
     console.error(e);
-    toast(`Não foi possível ativar: ${e.message}`, 4500);
+    const motivo = e.name === 'NotAllowedError' ? 'permissão negada pelo navegador'
+      : e.name === 'AbortError' ? 'o serviço de push do navegador recusou (verifique se o Chrome está atualizado e com o Google Play Services ativo)'
+      : `${e.name || 'Erro'}: ${e.message}`;
+    toast(`Não foi possível ativar — ${motivo}`, 8000);
   } finally { btn.disabled = false; updatePushCard(); refresh(); }
 }
 

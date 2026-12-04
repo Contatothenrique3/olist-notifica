@@ -1,5 +1,5 @@
 // Service worker: cache do app, recebimento de push e clique na notificação.
-const VERSION = 'v3.1.0';
+const VERSION = 'v3.2.0';
 const SHELL = ['./', './index.html', './app.js', './config.js', './styles.css', './manifest.webmanifest', './icons/icon-192.png', './icons/badge-96.png'];
 
 self.addEventListener('install', (e) => {

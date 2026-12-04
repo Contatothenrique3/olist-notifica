@@ -25,8 +25,12 @@ export function inQuietHours(settings, now = new Date()) {
   return a <= b ? t >= a && t < b : t >= a || t < b;
 }
 
+/** Falhas do último envio (para diagnóstico no envio de teste). */
+export let lastFailures = [];
+
 /** Envia a todos; apaga assinaturas expiradas. Retorna quantos receberam. */
 export async function pushToAll(notification, settings = null) {
+  lastFailures = [];
   const subs = await db.select('push_subscriptions', 'select=endpoint,p256dh,auth');
   if (!subs.length) return 0;
   const vapid = { ...(await vapidKeys()), subject: env.vapidSubject };
@@ -36,10 +40,19 @@ export async function pushToAll(notification, settings = null) {
     subs.map(async (s) => {
       const r = await sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, vapid, { urgency: 'high' });
       if (r.gone) gone.push(s.endpoint);
-      else if (!r.ok) console.warn(`[push] ${r.status} ${String(r.text).slice(0, 200)}`);
+      else if (!r.ok) {
+        console.warn(`[push] ${r.status} ${String(r.text).slice(0, 200)}`);
+        lastFailures.push({ endpoint: s.endpoint.slice(0, 40), status: r.status, motivo: String(r.text).slice(0, 160) });
+      }
       return r.ok;
     })
   );
+  results.forEach((r, i) => {
+    if (r.status === 'rejected') {
+      console.error('[push] erro ao enviar:', r.reason);
+      lastFailures.push({ endpoint: subs[i].endpoint.slice(0, 40), motivo: String(r.reason?.message || r.reason).slice(0, 160) });
+    }
+  });
   if (gone.length) await db.remove('push_subscriptions', `endpoint=${encodeURIComponent(inList(gone))}`);
   return results.filter((r) => r.status === 'fulfilled' && r.value).length;
 }

@@ -1,7 +1,7 @@
 // Função "api": rotas usadas pelo app.
 import { env, functionsUrl, missingConfig } from './env.js';
 import { db, getUser, createAppUser, USER_DOMAIN, appConfig, internalSecret } from './sb.js';
-import { vapidKeys, pushToAll } from './push.js';
+import { vapidKeys, pushToAll, lastFailures } from './push.js';
 import { authorizeUrl, disconnect, redirectUri } from './olist.js';
 import { runCycle } from './monitor.js';
 import { json, preflight, subpath } from './http.js';
@@ -74,7 +74,7 @@ export default async function handleApi(req) {
     }
     if (route === '/test-push' && method === 'POST') {
       const sent = await pushToAll({ kind: 'test', title: '🔔 Notificações ativas', body: 'Você vai receber vendas, pedidos pendentes e alertas de estoque aqui.', tag: 'teste', url: './' });
-      return json({ sent });
+      return json({ sent, falhas: lastFailures, aparelhos: await db.count('push_subscriptions') });
     }
     if (route === '/check-now' && method === 'POST') return json(await runCycle({ budgetMs: 25_000 }));
     if (route === '/olist/connect' && method === 'POST') {
