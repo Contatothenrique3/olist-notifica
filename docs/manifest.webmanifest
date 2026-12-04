@@ -1,0 +1,24 @@
+{
+  "name": "Olist Notifica — Vendas e Estoque",
+  "short_name": "Notifica",
+  "description": "Vendas do Mercado Livre, Shopee e TikTok Shop e alertas de estoque da sua conta Olist, no celular.",
+  "id": "./",
+  "start_url": "./?source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "categories": ["business", "productivity"],
+  "orientation": "portrait",
+  "background_color": "#F4F6F9",
+  "theme_color": "#0e7c66",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Vendas", "url": "./?tab=vendas", "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Pedidos pendentes", "url": "./?tab=pedidos", "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Olist Notifica</title>
+  <meta name="description" content="Vendas do Mercado Livre, Shopee e TikTok Shop e alertas de estoque da sua conta Olist, no celular.">
+  <meta name="theme-color" content="#F4F6F9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0F1722" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Notifica">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" href="./icons/favicon-48.png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <!-- Ícones (SVG próprios) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></symbol>
+      <symbol id="i-box" viewBox="0 0 24 24"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.1"/></symbol>
+      <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0z"/><path d="M12 17v4"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 20v-4h-4"/></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M6 11H5v10h14V11h-1"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
+      <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+      <symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 4.5V3h6v1.5"/><path d="M9 10h6M9 14h6M9 18h3"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></symbol>
+    </defs>
+  </svg>
+
+  <!-- Entrada -->
+  <section id="login" class="login" hidden>
+    <div class="login-card">
+      <img src="./icons/icon-192.png" alt="" width="64" height="64" class="login-logo">
+      <h1>Olist Notifica</h1>
+      <p class="muted">Cada venda do Mercado Livre, Shopee e TikTok Shop vira uma notificação no seu celular.</p>
+      <div class="channel-row" aria-hidden="true">
+        <span class="ch ch-ml">ML</span><span class="ch ch-shopee">SH</span><span class="ch ch-tiktok">TT</span>
+      </div>
+      <form id="loginForm" novalidate>
+        <p id="setupHint" class="setup-hint" hidden>Primeiro acesso: escolha seu usuário e sua senha.</p>
+        <label class="field"><span>Usuário</span>
+          <input id="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+        <label class="field"><span id="pwLabel">Senha</span>
+          <input id="password" type="password" autocomplete="current-password" required></label>
+        <label class="field" id="pw2Field" hidden><span>Repita a senha</span>
+          <input id="password2" type="password" autocomplete="new-password"></label>
+        <button id="loginBtn" class="btn primary full" type="submit">Entrar</button>
+        <p id="loginError" class="error" role="alert" hidden></p>
+      </form>
+      <button class="btn ghost full install-trigger" type="button" hidden>
+        <svg class="ic"><use href="#i-download"/></svg>Instalar o app
+      </button>
+    </div>
+  </section>
+
+  <!-- App -->
+  <div id="app" class="shell" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <img src="./icons/icon-192.png" alt="" width="30" height="30">
+        <div>
+          <strong>Notifica</strong>
+          <button id="statusPill" class="status" type="button"><i></i><span>Conectando</span></button>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn install-trigger" type="button" hidden aria-label="Instalar o app">
+          <svg class="ic"><use href="#i-download"/></svg><span class="label-md">Instalar</span>
+        </button>
+        <button id="refreshBtn" class="icon-btn" type="button" aria-label="Atualizar">
+          <svg class="ic"><use href="#i-refresh"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <nav class="tabbar" aria-label="Seções">
+      <span class="tab-indicator" aria-hidden="true"></span>
+      <button data-tab="vendas" type="button" class="active"><svg class="ic"><use href="#i-receipt"/></svg><span>Vendas</span></button>
+      <button data-tab="pedidos" type="button"><svg class="ic"><use href="#i-clipboard"/></svg><span>Pedidos</span><b id="ordersBadge" class="badge" hidden></b></button>
+      <button data-tab="estoque" type="button"><svg class="ic"><use href="#i-box"/></svg><span>Estoque</span><b id="stockBadge" class="badge" hidden></b></button>
+      <button data-tab="ajustes" type="button"><svg class="ic"><use href="#i-sliders"/></svg><span>Ajustes</span></button>
+    </nav>
+
+    <main id="main">
+      <div id="pushCard" class="notice" hidden>
+        <svg class="ic notice-ic"><use href="#i-bell"/></svg>
+        <div class="notice-text"><strong id="pushTitle"></strong><p id="pushBody"></p></div>
+        <button id="pushBtn" class="btn primary sm" type="button"></button>
+      </div>
+
+      <!-- VENDAS -->
+      <section id="tab-vendas" class="tab">
+        <article class="today" aria-live="polite">
+          <header class="today-head">
+            <h2>Hoje</h2>
+            <span id="todayDate" class="muted"></span>
+          </header>
+          <p class="today-total" id="statTotal">R$ 0,00</p>
+          <p class="today-sub"><span id="statCount">0 vendas</span><span id="statTicket"></span></p>
+          <div class="split" id="splitBar" role="img" aria-label="Faturamento por canal"></div>
+          <ul class="legend" id="legend"></ul>
+        </article>
+
+        <div class="filters" id="channelFilters" role="tablist" aria-label="Filtrar por canal"></div>
+
+        <ul id="salesList" class="feed"></ul>
+        <div id="salesEmpty" class="empty" hidden>
+          <svg class="ic"><use href="#i-receipt"/></svg>
+          <p>Nenhuma venda por aqui ainda. Assim que entrar um pedido, ele aparece nesta lista e no seu celular.</p>
+        </div>
+      </section>
+
+      <!-- PEDIDOS -->
+      <section id="tab-pedidos" class="tab" hidden>
+        <div class="order-stats">
+          <button class="ostat late" type="button" data-view="pendentes"><strong id="oLate">0</strong><span>atrasados</span></button>
+          <button class="ostat today-s" type="button" data-view="pendentes"><strong id="oToday">0</strong><span>despachar hoje</span></button>
+          <button class="ostat pend" type="button" data-view="pendentes"><strong id="oPend">0</strong><span>pendentes</span></button>
+        </div>
+        <div class="segmented" role="tablist" aria-label="Quais pedidos mostrar">
+          <button type="button" role="tab" data-view="pendentes" aria-selected="true">Pendentes</button>
+          <button type="button" role="tab" data-view="todos" aria-selected="false">Últimos 7 dias</button>
+          <span class="seg-pill" aria-hidden="true"></span>
+        </div>
+        <div id="ordersGroups"></div>
+        <div id="ordersEmpty" class="empty" hidden>
+          <svg class="ic"><use href="#i-check"/></svg>
+          <p>Nenhum pedido esperando envio. Os novos pedidos aparecem aqui até serem despachados.</p>
+        </div>
+      </section>
+
+      <!-- ESTOQUE -->
+      <section id="tab-estoque" class="tab" hidden>
+        <div class="stock-stats">
+          <div class="stat warn"><strong id="statLow">0</strong><span>com estoque baixo</span></div>
+          <div class="stat danger"><strong id="statOut">0</strong><span>zerados</span></div>
+        </div>
+        <label class="search">
+          <svg class="ic"><use href="#i-search"/></svg>
+          <input id="stockSearch" type="search" placeholder="Buscar produto ou SKU" autocomplete="off">
+        </label>
+        <h2 class="section-title">Precisam de reposição</h2>
+        <ul id="stockList" class="stock-list"></ul>
+        <div id="stockEmpty" class="empty" hidden>
+          <svg class="ic"><use href="#i-check"/></svg>
+          <p>Nenhum produto abaixo do mínimo.</p>
+        </div>
+        <h2 class="section-title">Movimentos recentes</h2>
+        <ul id="stockFeed" class="feed compact"></ul>
+      </section>
+
+      <!-- AJUSTES -->
+      <section id="tab-ajustes" class="tab" hidden>
+        <div class="group">
+          <h2>Conta Olist</h2>
+          <p id="olistInfo" class="muted small"></p>
+          <div class="row-btns">
+            <button id="connectBtn" class="btn primary" type="button">Conectar Olist</button>
+            <button id="checkBtn" class="btn" type="button"><svg class="ic"><use href="#i-refresh"/></svg>Verificar agora</button>
+          </div>
+          <button id="disconnectBtn" class="link danger-text" type="button" hidden>Desconectar Olist</button>
+        </div>
+
+        <form id="settingsForm" class="group">
+          <h2>Notificar quando</h2>
+          <label class="switch"><span>Entrar uma venda</span><input type="checkbox" name="notify_sales"><i></i></label>
+          <label class="switch"><span>Um pedido for cancelado</span><input type="checkbox" name="notify_cancel"><i></i></label>
+          <label class="switch"><span>O estoque ficar baixo</span><input type="checkbox" name="notify_low_stock"><i></i></label>
+          <label class="switch"><span>O estoque zerar</span><input type="checkbox" name="notify_out_of_stock"><i></i></label>
+
+          <h2>Pedidos pendentes</h2>
+          <label class="switch"><span>Lembrar dos pedidos que ainda não foram enviados</span><input type="checkbox" name="notify_pending"><i></i></label>
+          <label class="field"><span>Mandar o resumo a cada (horas)</span><input type="number" name="pending_remind_hours" min="1" max="24" step="1" inputmode="numeric"></label>
+          <p class="hint">Você também recebe um aviso quando faltam 3 horas para o prazo de despacho de um pedido.</p>
+
+          <h2>Regras</h2>
+          <label class="switch"><span>Usar o estoque mínimo cadastrado em cada produto</span><input type="checkbox" name="use_product_minimum"><i></i></label>
+          <div class="row-2">
+            <label class="field"><span>Estoque baixo a partir de</span><input type="number" name="low_stock_threshold" min="0" step="1" inputmode="numeric"></label>
+            <label class="field"><span>Vendas a partir de (R$)</span><input type="number" name="min_sale_value" min="0" step="0.01" inputmode="decimal"></label>
+          </div>
+          <p class="hint">O limite vale para produtos sem estoque mínimo cadastrado na Olist.</p>
+
+          <h2>Silêncio</h2>
+          <p class="hint">Nesse horário as notificações chegam sem som.</p>
+          <div class="row-2">
+            <label class="field"><span>Das</span><input type="time" name="quiet_start"></label>
+            <label class="field"><span>Até</span><input type="time" name="quiet_end"></label>
+          </div>
+          <p id="savedMsg" class="saved" role="status" hidden><svg class="ic"><use href="#i-check"/></svg>Salvo</p>
+        </form>
+
+        <div class="group">
+          <h2>Este aparelho</h2>
+          <p id="deviceInfo" class="muted small"></p>
+          <label class="switch"><span>Tocar som quando chegar um aviso com o app aberto</span><input type="checkbox" id="soundToggle"><i></i></label>
+          <div class="sound-row">
+            <button class="btn sm" type="button" data-sound="sale">Ouvir venda</button>
+            <button class="btn sm" type="button" data-sound="deadline">Ouvir prazo</button>
+            <button class="btn sm" type="button" data-sound="low">Ouvir estoque</button>
+          </div>
+          <p class="hint">Com o app fechado, toca o som de notificação do celular. No Android, você escolhe esse som em Configurações → Apps → Notifica → Notificações.</p>
+          <div class="row-btns">
+            <button id="testBtn" class="btn" type="button"><svg class="ic"><use href="#i-bell"/></svg>Enviar teste</button>
+            <button id="unsubBtn" class="btn" type="button">Desativar neste aparelho</button>
+            <button class="btn install-trigger" type="button" hidden><svg class="ic"><use href="#i-download"/></svg>Instalar o app</button>
+          </div>
+        </div>
+
+        <div class="group">
+          <h2>Usuários</h2>
+          <ul id="usersList" class="users"></ul>
+          <form id="newUserForm" class="new-user">
+            <input name="username" type="text" placeholder="Novo usuário" aria-label="Novo usuário" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+            <input name="password" type="password" placeholder="Senha (mín. 8)" aria-label="Senha do novo usuário" autocomplete="new-password" minlength="8" required>
+            <button class="btn" type="submit"><svg class="ic"><use href="#i-plus"/></svg>Adicionar</button>
+          </form>
+        </div>
+
+        <div class="group" id="webhookCard" hidden>
+          <h2>Avisos instantâneos (opcional)</h2>
+          <p class="muted small">Na Olist: Configurações → Geral → Outras configurações → Webhooks. Cole este endereço em Vendas e Estoque para as notificações chegarem na hora.</p>
+          <button id="webhookUrl" class="copy" type="button"></button>
+        </div>
+
+        <div class="account">
+          <span id="accountInfo" class="muted small"></span>
+          <button id="logoutBtn" class="btn ghost" type="button">Sair</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Folha de instalação -->
+  <dialog id="installSheet" class="sheet" aria-labelledby="installTitle">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <img src="./icons/icon-192.png" alt="" width="56" height="56">
+    <h2 id="installTitle">Instale o Notifica</h2>
+    <p class="muted">Com o app na tela inicial, as notificações de venda chegam mesmo com ele fechado.</p>
+    <ol id="installSteps" class="steps"></ol>
+    <form method="dialog"><button class="btn primary full">Entendi</button></form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="./config.js"></script>
+  <script src="./app.js" type="module"></script>
+</body>
+</html>

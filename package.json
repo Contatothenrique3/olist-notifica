@@ -1,0 +1,13 @@
+{
+  "name": "olist-notifica",
+  "version": "3.0.0",
+  "description": "PWA de notificações de vendas, pedidos e estoque da Olist ERP — GitHub Pages + Supabase, sem dependências",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node test/webpush.test.js && node test/e2e.test.js",
+    "dev": "node test/dev-server.js",
+    "vapid": "node -e \"import('./supabase/functions/_shared/webpush.js').then(async m=>console.log(await m.generateVapidKeys()))\""
+  }
+}
