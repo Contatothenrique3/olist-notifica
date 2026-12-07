@@ -275,6 +275,7 @@ main { min-width: 0; padding: 6px 16px calc(var(--nav-h) + 28px + var(--safe-b))
 .due { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .due .ic { width: 16px; height: 16px; }
 .u-late .due { color: var(--danger); } .u-today .due { color: var(--warn); }
+.due.sched { color: var(--brand); }
 .order.enter { animation: enter .5s var(--ease) both; }
 
 /* som */

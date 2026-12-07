@@ -1,5 +1,5 @@
 // Service worker: cache do app, recebimento de push e clique na notificação.
-const VERSION = 'v3.3.0';
+const VERSION = 'v3.4.0';
 const SHELL = ['./', './index.html', './app.js', './config.js', './styles.css', './manifest.webmanifest', './icons/icon-192.png', './icons/badge-96.png'];
 
 self.addEventListener('install', (e) => {
@@ -39,8 +39,8 @@ self.addEventListener('push', (event) => {
     tag: data.tag,
     renotify: Boolean(data.tag),
     silent: Boolean(data.silent),
-    vibrate: data.silent ? undefined : ({ sale: [80, 40, 80, 40, 220], deadline: [300, 120, 300, 120, 300], pending: [200, 100, 200, 100, 200], low: [400, 150, 200], out: [400, 150, 400] })[data.kind] || [200, 100, 200],
-    requireInteraction: data.kind === 'deadline',
+    vibrate: data.silent ? undefined : ({ sale: [80, 40, 80, 40, 220], deadline: [300, 120, 300, 120, 300], release: [150, 80, 150, 80, 400], pending: [200, 100, 200, 100, 200], low: [400, 150, 200], out: [400, 150, 400] })[data.kind] || [200, 100, 200],
+    requireInteraction: data.kind === 'deadline' || data.kind === 'release',
     timestamp: Date.now(),
     data: { url: new URL(data.url || './', self.registration.scope).href, kind: data.kind },
   };

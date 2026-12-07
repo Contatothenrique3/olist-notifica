@@ -178,6 +178,7 @@ create table if not exists public.orders (
   criado_em timestamptz,
   data_limite timestamptz,            -- prazo de despacho (dataLimiteDespacho)
   deadline_alerted boolean not null default false,
+  release_alerted boolean not null default false, -- envio agendado: aviso no dia da liberação
   updated_at timestamptz not null default now()
 );
 create index if not exists orders_situacao_idx on public.orders (situacao);
@@ -217,3 +218,5 @@ end $$;
 revoke execute on function public.call_notifica_poll() from public, anon, authenticated;
 select cron.unschedule(jobid) from cron.job where jobname = 'notifica-poll';
 select cron.schedule('notifica-poll', '*/2 * * * *', 'select public.call_notifica_poll()');
+
+alter table public.orders add column if not exists release_alerted boolean not null default false;

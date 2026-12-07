@@ -31,6 +31,14 @@ const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', c
 const spFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: env.timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 const spDateTime = (d = new Date()) => spFmt.format(d).replace('T', ' ');
 const nowIso = () => new Date().toISOString();
+const spDate = (d) => spFmt.format(new Date(d)).slice(0, 10);
+const spHour = (d = new Date()) => Number(spFmt.format(d).slice(11, 13));
+const DAY = 86400e3;
+/** Envio agendado (ex.: Mercado Livre "para enviar no dia 11"): o prazo de despacho cai 3+ dias depois da compra. */
+export function isScheduled(o) {
+  if (!o.data_limite || !o.criado_em) return false;
+  return (Date.parse(spDate(o.data_limite)) - Date.parse(spDate(o.criado_em))) / DAY >= 3;
+}
 
 export function levelFor(disponivel, row, s) {
   if (row.controlar === false || row.sob_encomenda === true) return 'ignored';
@@ -214,7 +222,7 @@ async function refreshPending(ctx) {
 async function remindPending(ctx) {
   const s = ctx.s;
   if (!s.notify_pending) return;
-  const pend = await db.select('orders', `situacao=${inList(PENDENTES)}&select=id,numero,valor,canal,cliente,data_limite,deadline_alerted&order=data_limite.asc&limit=500`);
+  const pend = await db.select('orders', `situacao=${inList(PENDENTES)}&select=id,numero,valor,canal,cliente,criado_em,data_limite,deadline_alerted,release_alerted&order=data_limite.asc&limit=500`);
   if (!pend.length) return;
   const now = Date.now();
   const soon = pend.filter((o) => o.data_limite && !o.deadline_alerted && new Date(o.data_limite) - now <= 3 * 3600e3);
@@ -232,6 +240,22 @@ async function remindPending(ctx) {
       }
     }
     await db.update('orders', `id=${inList(soon.map((o) => Number(o.id)))}`, { deadline_alerted: true });
+  }
+  // envio agendado: avisa na manhã do dia em que a etiqueta é liberada
+  if (!inQuietHours(s) && spHour() >= 7) {
+    const today = spDate(now);
+    const rel = pend.filter((o) => !o.release_alerted && isScheduled(o) && spDate(o.data_limite) <= today && new Date(o.data_limite) > now);
+    if (rel.length > 3) {
+      await pushToAll({ kind: 'release', title: `🏷️ ${rel.length} pedidos agendados liberados para envio`, body: 'As etiquetas ficam prontas hoje · toque para ver', tag: 'liberados', url: '?tab=pedidos' }, s);
+    } else {
+      for (const o of rel) {
+        await pushToAll({
+          kind: 'release', title: `🏷️ Pedido #${o.numero} liberado para envio`,
+          body: [`Etiqueta pronta hoje, despache até ${hhmm(o.data_limite)}`, o.canal, o.cliente].filter(Boolean).join(' · '), tag: `libera-${o.id}`, url: '?tab=pedidos',
+        }, s);
+      }
+    }
+    if (rel.length) await db.update('orders', `id=${inList(rel.map((o) => Number(o.id)))}`, { release_alerted: true });
   }
   // resumo periódico (não acorda ninguém no horário de silêncio)
   const last = await getState('pending_reminded_at');

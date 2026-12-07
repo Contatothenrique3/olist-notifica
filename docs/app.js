@@ -301,6 +301,10 @@ async function renderVendas() {
 const SITUACAO = { 0: 'Aberto', 1: 'Faturado', 2: 'Cancelado', 3: 'Aprovado', 4: 'Preparando envio', 5: 'Enviado', 6: 'Entregue', 7: 'Pronto para envio', 8: 'Dados incompletos', 9: 'Não entregue' };
 const PENDENTES = new Set([0, 1, 3, 4, 7, 8]);
 const isPending = (o) => PENDENTES.has(Number(o.situacao));
+const dayStart = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+/** Envio agendado (ex.: ML "para enviar no dia 11"): prazo 3+ dias depois da compra. */
+const isScheduled = (o) => !!(o.data_limite && o.criado_em) && (dayStart(o.data_limite) - dayStart(o.criado_em)) / 864e5 >= 3;
+const notReleased = (o) => isPending(o) && isScheduled(o) && dayStart(o.data_limite) > dayStart(Date.now());
 function urgency(o) {
   if (!isPending(o) || !o.data_limite) return 'normal';
   const t = new Date(o.data_limite);
@@ -317,6 +321,8 @@ function dueText(o) {
     const h = Math.abs(diffH);
     return h < 1 ? `atrasado há ${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `atrasado há ${Math.round(h)} h` : `atrasado há ${Math.round(h / 24)} dias`;
   }
+  if (notReleased(o)) return `agendado · libera em ${t.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '')}`;
+  if (isScheduled(o) && urgency(o) === 'today') return `liberado hoje · despachar até ${hm}`;
   if (urgency(o) === 'today') return diffH < 1 ? `despachar em ${Math.max(1, Math.round(diffH * 60))} min` : `despachar até ${hm}`;
   const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
   if (t.toDateString() === tomorrow.toDateString()) return `despachar até amanhã, ${hm}`;
@@ -333,7 +339,7 @@ function orderItem(o, animate) {
     <div class="val">${brl(o.valor)}</div>
     <div class="who">${esc([c.name, prettyName(o.cliente)].filter(Boolean).join(' · '))}</div>
     <div class="meta"><span class="sit ${sitClass}">${esc(SITUACAO[sit] || `Situação ${sit}`)}</span>
-      ${isPending(o) && o.data_limite ? `<span class="due"><svg class="ic"><use href="#i-clock"/></svg>${dueText(o)}</span>` : ''}</div></li>`;
+      ${isPending(o) && o.data_limite ? `<span class="due${notReleased(o) ? ' sched' : ''}"><svg class="ic"><use href="#i-clock"/></svg>${dueText(o)}</span>` : ''}</div></li>`;
 }
 function renderOrders() {
   const pend = state.orders.filter(isPending);
