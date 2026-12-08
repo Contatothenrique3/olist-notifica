@@ -173,6 +173,7 @@ $('#loginForm').addEventListener('submit', async (e) => {
   if (!username || !password) { err.textContent = 'Preencha usuário e senha.'; err.hidden = false; return; }
   btn.disabled = true;
   try {
+    await ensureConfig();
     if (state.cfg.setupOpen) {
       if (password !== $('#password2').value) throw new Error('As senhas não conferem.');
       const r = await fetch(`${API}/setup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
@@ -185,7 +186,8 @@ $('#loginForm').addEventListener('submit', async (e) => {
     await api('/api/info');
     start();
   } catch (e2) {
-    err.textContent = /invalid/i.test(e2.message) ? 'Usuário ou senha incorretos.' : e2.message;
+    const e3 = netError(e2);
+    err.textContent = /invalid/i.test(e3.message) ? 'Usuário ou senha incorretos.' : e3.message;
     err.hidden = false;
   } finally { btn.disabled = false; }
 });
@@ -672,17 +674,45 @@ async function start() {
   navigator.clearAppBadge?.().catch(() => {});
 }
 
+const NET_MSG = 'Sem conexão com o servidor. Verifique a internet do celular e toque em Entrar de novo.';
+const netError = (e) => (e instanceof TypeError || /fetch|network|load failed|abort|timeout/i.test(e?.message || '') ? new Error(NET_MSG) : e);
+/** Busca a configuração pública com novas tentativas; guarda uma cópia para abrir sem rede. */
+async function loadConfig(tries = 3) {
+  let last;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const r = await fetch(`${API}/public-config`, { cache: 'no-store', signal: AbortSignal.timeout?.(12000) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'Servidor indisponível.');
+      try { localStorage.setItem('notifica.cfg', JSON.stringify(j)); } catch { /* sem armazenamento */ }
+      return (state.cfg = j);
+    } catch (e) {
+      last = netError(e);
+      if (i < tries - 1) await new Promise((r) => setTimeout(r, 1200 * (i + 1)));
+    }
+  }
+  throw last;
+}
+async function ensureConfig() {
+  if (state.cfg && !state.cfgStale) return state.cfg;
+  try { await loadConfig(2); state.cfgStale = false; }
+  catch (e) { if (!state.cfg) throw e; }
+  return state.cfg;
+}
+
 async function boot() {
   updateInstallButtons();
-  try {
-    const r = await fetch(`${API}/public-config`);
-    state.cfg = await r.json();
-    if (!r.ok) throw new Error(state.cfg.error);
-  } catch (e) {
-    $('#login').hidden = false;
-    $('#loginError').textContent = e.message || 'Servidor indisponível. Tente de novo em instantes.';
-    $('#loginError').hidden = false;
-    return;
+  try { state.cfg = JSON.parse(localStorage.getItem('notifica.cfg') || 'null'); state.cfgStale = Boolean(state.cfg); } catch { state.cfg = null; }
+  if (state.cfg) loadConfig(3).then(() => { state.cfgStale = false; showSetup(Boolean(state.cfg.setupOpen)); }).catch(() => {});
+  else {
+    try { await loadConfig(3); } catch (e) {
+      $('#login').hidden = false;
+      $('#loginError').textContent = e.message;
+      $('#loginError').hidden = false;
+      // tenta de novo quando a internet voltar
+      addEventListener('online', () => { if (!state.cfg) boot(); }, { once: true });
+      return;
+    }
   }
   // aquece a conexão com o Supabase
   const pre = document.createElement('link');
