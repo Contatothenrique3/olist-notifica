@@ -89,13 +89,26 @@ const Sound = {
 ['pointerdown', 'keydown'].forEach((ev) => addEventListener(ev, () => Sound.unlock(), { once: true, passive: true }));
 
 // ------------------------------------------------------------------ utilidades
-function toast(msg, ms = 2600) {
-  const t = $('#toast');
-  t.textContent = msg;
+/** Aviso curto; com `action` mostra um botão (ex.: "Tentar de novo"). */
+function toast(msg, ms = 2600, action = null) {
+  const t = $('#toast'), b = $('#toastAction');
+  $('#toastMsg').textContent = msg;
+  b.hidden = !action;
+  if (action) { b.textContent = action.label; b.onclick = () => { t.hidden = true; action.run(); }; ms = Math.max(ms, 6000); }
   t.hidden = false;
   clearTimeout(toast.t);
   toast.t = setTimeout(() => (t.hidden = true), ms);
 }
+/** Mensagem de erro em linguagem simples, com o que fazer. */
+function humanError(e) {
+  const m = String(e?.message || e || '');
+  if (!navigator.onLine) return 'Sem internet. Os dados mostrados podem estar desatualizados.';
+  if (e instanceof TypeError || /fetch|network|load failed|abort|timeout/i.test(m)) return 'Não foi possível falar com o servidor. Verifique a internet.';
+  if (/Erro 5\d\d|erro interno/i.test(m)) return 'O servidor não respondeu agora. Tente de novo em instantes.';
+  return m;
+}
+const hhmmNow = (d = new Date()) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const remember = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* sem armazenamento */ } } };
 function ago(iso) {
   const s = (Date.now() - new Date(iso)) / 1000;
   if (s < 60) return 'agora';
@@ -172,6 +185,8 @@ $('#loginForm').addEventListener('submit', async (e) => {
   const password = $('#password').value;
   if (!username || !password) { err.textContent = 'Preencha usuário e senha.'; err.hidden = false; return; }
   btn.disabled = true;
+  const label = btn.textContent;
+  btn.textContent = state.cfg?.setupOpen ? 'Criando acesso…' : 'Entrando…';
   try {
     await ensureConfig();
     if (state.cfg.setupOpen) {
@@ -189,7 +204,7 @@ $('#loginForm').addEventListener('submit', async (e) => {
     const e3 = netError(e2);
     err.textContent = /invalid/i.test(e3.message) ? 'Usuário ou senha incorretos.' : e3.message;
     err.hidden = false;
-  } finally { btn.disabled = false; }
+  } finally { btn.disabled = false; btn.textContent = state.cfg?.setupOpen ? 'Criar acesso' : label === 'Criar acesso' ? 'Entrar' : label; }
 });
 
 // ------------------------------------------------------------------ abas (com View Transitions)
@@ -207,6 +222,7 @@ function setTab(tab, { push = true } = {}) {
   document.documentElement.style.setProperty('--dir', to >= from ? 1 : -1);
   if (from !== to && document.startViewTransition && !reduceMotion) document.startViewTransition(swap);
   else swap();
+  remember.set('tab', tab);
   if (push) {
     const u = new URL(location.href);
     u.searchParams.set('tab', tab);
@@ -215,14 +231,19 @@ function setTab(tab, { push = true } = {}) {
   }
   refresh();
 }
-$$('.tabbar button').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+$$('.tabbar button').forEach((b) => b.addEventListener('click', () => {
+  // tocar na aba que já está aberta volta ao topo
+  if (b.dataset.tab === state.tab) return window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+  setTab(b.dataset.tab);
+}));
 $('#statusPill').addEventListener('click', () => setTab('ajustes'));
 $$('[data-goto]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.goto)));
 $('#refreshBtn').addEventListener('click', async () => {
   const b = $('#refreshBtn');
   b.classList.add('spin');
-  await refresh(true);
+  const ok = await refresh(true);
   setTimeout(() => b.classList.remove('spin'), 400);
+  if (ok) toast(`Atualizado às ${hhmmNow()}.`);
 });
 
 // ------------------------------------------------------------------ vendas
@@ -398,10 +419,14 @@ function updateOrdersBadge(n, late) {
 }
 $$('[data-view]').forEach((b) => b.addEventListener('click', () => {
   state.orderView = b.dataset.view;
+  remember.set('orderView', state.orderView);
   if (state.tab !== 'pedidos') return setTab('pedidos');
   if (state.orderView === 'todos') state.orders.sort((a, c) => (c.criado_em || '') > (a.criado_em || '') ? 1 : -1);
   else state.orders.sort((a, c) => (a.data_limite || '9') < (c.data_limite || '9') ? -1 : 1);
   renderOrders();
+  const g = b.dataset.jump && $(`.ogroup.${b.dataset.jump}`);
+  if (g) { g.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' }); g.classList.remove('flash'); void g.offsetWidth; g.classList.add('flash'); }
+  else if (b.dataset.jump) toast(b.dataset.jump === 'g-late' ? 'Nenhum pedido atrasado.' : b.dataset.jump === 'g-today' ? 'Nenhum pedido vence hoje.' : 'Nenhum outro pedido pendente.');
 }));
 
 // ------------------------------------------------------------------ estoque
@@ -423,9 +448,10 @@ function renderStockList() {
       <div class="meter ${i.level}"><span style="width:${pct}%"></span></div></li>`;
   }).join('');
   $('#stockEmpty').hidden = list.length > 0;
-  $('#stockEmpty p').textContent = q ? 'Nenhum produto encontrado com essa busca.' : 'Nenhum produto abaixo do mínimo.';
+  $('#stockEmpty p').textContent = q ? `Nenhum produto com “${$('#stockSearch').value.trim()}” entre os que precisam de reposição.` : 'Nenhum produto abaixo do mínimo.';
 }
-$('#stockSearch').addEventListener('input', renderStockList);
+$('#stockSearch').addEventListener('input', () => { $('#stockClear').hidden = !$('#stockSearch').value; renderStockList(); });
+$('#stockClear').addEventListener('click', () => { $('#stockSearch').value = ''; $('#stockClear').hidden = true; renderStockList(); $('#stockSearch').focus(); });
 
 async function renderEstoque() {
   const [list, events] = await Promise.all([
@@ -452,10 +478,25 @@ async function renderStatus() {
   const [s] = await sb('status?id=eq.1&select=*');
   if (!s) return;
   state.status = s;
-  const demo = state.cfg.mode === 'mock';
+  paintStatus();
+}
+/** Ponto + texto do topo: conexão com a Olist, última verificação e se os dados estão velhos. */
+function paintStatus() {
+  const s = state.status;
   const pill = $('#statusPill');
-  pill.className = `status ${demo ? 'demo' : s.olist_connected ? 'on' : 'off'}`;
-  pill.querySelector('span').textContent = demo ? 'Modo demonstração' : s.olist_connected ? 'Olist conectada' : 'Olist desconectada';
+  if (state.offlineSince) {
+    pill.className = 'status stale';
+    pill.querySelector('span').textContent = state.lastOk ? `Sem conexão · dados das ${hhmmNow(state.lastOk)}` : 'Sem conexão';
+    return;
+  }
+  if (!s) return;
+  const demo = state.cfg.mode === 'mock';
+  const mins = s.last_poll_at ? (Date.now() - new Date(s.last_poll_at)) / 60000 : null;
+  const late = s.olist_connected && mins !== null && mins > 10; // o servidor confere a cada 2 min
+  pill.className = `status ${demo ? 'demo' : !s.olist_connected ? 'off' : late ? 'stale' : 'on'}`;
+  const when = mins === null ? '' : mins < 1 ? ' · agora' : mins < 60 ? ` · há ${Math.round(mins)} min` : ` · às ${hhmmNow(new Date(s.last_poll_at))}`;
+  pill.querySelector('span').textContent = demo ? 'Modo demonstração' : !s.olist_connected ? 'Olist desconectada · toque para conectar' : late ? `Verificação atrasada${when}` : `Olist conectada${when}`;
+  pill.setAttribute('aria-label', `${pill.querySelector('span').textContent}. Abrir ajustes.`);
 }
 
 async function renderAjustes() {
@@ -464,8 +505,9 @@ async function renderAjustes() {
   for (const el of $('#settingsForm').elements) {
     if (!el.name || !(el.name in state.settings) || el === document.activeElement) continue;
     if (el.type === 'checkbox') el.checked = Boolean(state.settings[el.name]);
-    else el.value = state.settings[el.name];
+    else el.value = state.settings[el.name] ?? '';
   }
+  syncSettingsUI();
   const demo = state.cfg.mode === 'mock';
   const lastAgo = s.last_poll_at && ago(s.last_poll_at);
   const last = s.last_poll_at ? `Última verificação: ${lastAgo === 'agora' ? 'agora mesmo' : /min/.test(lastAgo) ? `há ${lastAgo}` : `às ${lastAgo}`}.` : 'A primeira verificação acontece em até 2 minutos.';
@@ -490,7 +532,7 @@ async function renderAjustes() {
 
 let busy = false;
 async function refresh(manual = false) {
-  if (busy || !state.session) return;
+  if (busy || !state.session) return false;
   busy = true;
   try {
     await renderStatus();
@@ -505,28 +547,56 @@ async function refresh(manual = false) {
     if (state.tab !== 'estoque') updateBadge((await sb('stock?select=product_id&level=in.(low,out)&limit=999')).length);
     state.firstPaint = false;
     $$('.skeleton').forEach((n) => n.classList.remove('skeleton'));
+    state.lastOk = new Date();
+    if (state.offlineSince) { state.offlineSince = null; paintStatus(); }
+    return true;
   } catch (e) {
     console.warn(e);
-    if (manual) toast(navigator.onLine ? e.message : 'Sem internet. Mostrando os últimos dados.');
+    state.offlineSince ??= new Date();
+    paintStatus();
+    if (manual) toast(humanError(e), 6000, { label: 'Tentar de novo', run: () => $('#refreshBtn').click() });
+    return false;
   } finally { busy = false; }
 }
 
+/** Mostra o que depende do quê nos ajustes e avisa sobre combinações sem efeito. */
+function syncSettingsUI() {
+  const f = $('#settingsForm');
+  const on = f.notify_pending.checked;
+  f.pending_remind_hours.disabled = !on;
+  $('#remindField').classList.toggle('is-off', !on);
+  const a = f.quiet_start.value, b = f.quiet_end.value;
+  const q = $('#quietHint');
+  q.hidden = !((a && !b) || (!a && b) || (a && a === b));
+  q.textContent = a && a === b ? 'Início e fim iguais: o silêncio não vale para nenhum horário.' : 'Preencha os dois horários para o silêncio funcionar.';
+}
+for (const el of $('#settingsForm').querySelectorAll('input[type=number]')) {
+  // corrige valores fora do limite ao sair do campo, em vez de salvar algo inválido
+  el.addEventListener('change', () => {
+    if (el.value === '') return;
+    const v = Math.min(Number(el.max || Infinity), Math.max(Number(el.min || 0), Number(el.value)));
+    if (v !== Number(el.value)) { el.value = v; toast(`Valor ajustado para ${String(v).replace('.', ',')}.`); el.dispatchEvent(new Event('input', { bubbles: true })); }
+  });
+}
 let saveTimer;
 $('#settingsForm').addEventListener('input', () => {
+  syncSettingsUI();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
     const body = {};
     for (const el of $('#settingsForm').elements) {
       if (!el.name) continue;
-      body[el.name] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Math.max(0, Number(el.value || 0)) : el.value;
+      body[el.name] = el.type === 'checkbox' ? el.checked
+        : el.type === 'number' ? Math.min(Number(el.max || Infinity), Math.max(Number(el.min || 0), Number(el.value || el.min || 0)))
+        : el.value;
     }
     try {
       const [saved] = await sb('settings?id=eq.1', { method: 'PATCH', body, prefer: 'return=representation' });
       state.settings = saved;
-      $('#savedMsg').hidden = false;
-      clearTimeout(saveTimer.hide);
-      saveTimer.hide = setTimeout(() => ($('#savedMsg').hidden = true), 1600);
-    } catch (e) { toast(`Não foi possível salvar: ${e.message}`); }
+      toast('Ajustes salvos.', 1800);
+    } catch (e) {
+      toast(`Não foi possível salvar. ${humanError(e)}`, 6000, { label: 'Tentar de novo', run: () => $('#settingsForm').dispatchEvent(new Event('input')) });
+    }
   }, 600);
 });
 $('#connectBtn').addEventListener('click', async () => {
@@ -540,11 +610,11 @@ $('#disconnectBtn').addEventListener('click', async () => {
 $('#checkBtn').addEventListener('click', async (e) => {
   const b = e.currentTarget;
   b.disabled = true;
-  toast('Verificando a Olist…', 15000);
+  toast('Verificando a Olist… isso leva até 25 segundos.', 30000);
   try {
     const r = await api('/api/check-now', { method: 'POST' });
-    toast(r.skipped ? 'Já tem uma verificação em andamento.' : r.error ? `Erro: ${r.error}` : r.notConnected ? 'Conecte a Olist primeiro.' : r.events ? `${plural(r.events, 'novidade', 'novidades')}.` : 'Tudo em dia, nada novo.');
-  } catch (err) { toast(err.message); } finally { b.disabled = false; refresh(); }
+    toast(r.skipped ? 'Já tem uma verificação em andamento. Aguarde alguns segundos.' : r.error ? `A Olist devolveu um erro: ${r.error}` : r.notConnected ? 'Conecte a Olist primeiro, no botão acima.' : r.events ? `Verificado: ${plural(r.events, 'novidade', 'novidades')}.` : 'Verificado: tudo em dia, nada novo.', 4000);
+  } catch (err) { toast(humanError(err), 6000, { label: 'Tentar de novo', run: () => b.click() }); } finally { b.disabled = false; refresh(); }
 });
 $('#testBtn').addEventListener('click', async () => {
   try {
@@ -553,15 +623,18 @@ $('#testBtn').addEventListener('click', async () => {
   } catch (e) { toast(e.message); }
 });
 $('#unsubBtn').addEventListener('click', async () => {
+  if (!confirm('Parar de receber notificações neste aparelho? Os outros aparelhos continuam recebendo.')) return;
   try {
     const sub = await state.reg?.pushManager.getSubscription();
     if (sub) { await api('/api/unsubscribe', { method: 'POST', body: { endpoint: sub.endpoint } }); await sub.unsubscribe(); }
-    toast('Notificações desativadas neste aparelho.');
-  } catch (e) { toast(e.message); }
+    toast('Notificações desativadas neste aparelho.', 6000, { label: 'Desfazer', run: enablePush });
+  } catch (e) { toast(humanError(e)); }
   updatePushCard();
   refresh();
 });
-$('#logoutBtn').addEventListener('click', logout);
+$('#logoutBtn').addEventListener('click', () => {
+  if (confirm('Sair da conta neste aparelho? As notificações continuam chegando até você desativá-las.')) logout();
+});
 $('#soundToggle').checked = Sound.enabled;
 $('#soundToggle').addEventListener('change', (e) => { Sound.enabled = e.target.checked; if (e.target.checked) Sound.play('sale'); });
 $$('[data-sound]').forEach((b) => b.addEventListener('click', () => Sound.play(b.dataset.sound, true)));
@@ -571,12 +644,13 @@ $('#webhookUrl').addEventListener('click', async () => {
 $('#newUserForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target;
+  if (!f.reportValidity()) return;
   try {
     const r = await api('/api/users', { method: 'POST', body: { username: f.username.value.trim().toLowerCase(), password: f.password.value } });
-    toast(`Usuário ${r.username} criado.`);
+    toast(`Usuário ${r.username} criado. Ele já pode entrar com a senha que você escolheu.`, 4000);
     f.reset();
     renderAjustes();
-  } catch (err) { toast(err.message, 4000); }
+  } catch (err) { toast(humanError(err), 5000); }
 });
 
 // ------------------------------------------------------------------ instalar o app (PWA)
@@ -668,7 +742,8 @@ async function start() {
   const params = new URLSearchParams(location.search);
   if (params.get('olist') === 'ok') toast('Olist conectada.');
   if (params.get('olist') === 'erro') toast(`Erro ao conectar: ${params.get('msg') || ''}`, 5000);
-  state.tab = params.get('tab') || 'vendas';
+  state.tab = params.get('tab') || remember.get('tab', 'vendas');
+  state.orderView = remember.get('orderView', 'pendentes');
   setTab(state.tab);
   await updatePushCard();
   navigator.clearAppBadge?.().catch(() => {});
@@ -746,4 +821,5 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') { refresh(); navigator.clearAppBadge?.().catch(() => {}); }
 });
 window.addEventListener('online', () => refresh());
+window.addEventListener('offline', () => { state.offlineSince ??= new Date(); paintStatus(); });
 boot();

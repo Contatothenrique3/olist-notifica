@@ -386,3 +386,27 @@ main { view-transition-name: tab; }
     animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important;
   }
 }
+
+/* ------------------------------------------------ heurísticas: estado, ajuda, recuperação */
+.status.stale i { background: var(--warn); animation: none; box-shadow: none; }
+.status.off span, .status.stale span { color: var(--ink); }
+.search-clear { position: absolute; right: 6px; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
+.search-clear .ic { position: static; width: 18px; height: 18px; }
+.search input::-webkit-search-cancel-button { display: none; }
+.toast { display: flex; align-items: center; gap: 14px; }
+.toast #toastAction { flex: none; border: 0; background: none; color: var(--brand); font: inherit; font-weight: 700; padding: 4px 2px; cursor: pointer; }
+.field.is-off { opacity: .45; }
+.warn-text { color: var(--warn) !important; }
+.fold summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; }
+.fold summary::-webkit-details-marker { display: none; }
+.fold summary::after { content: ""; width: 9px; height: 9px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .25s var(--ease); margin-right: 4px; }
+.fold[open] summary::after { transform: rotate(-135deg); }
+.fold summary h2 { margin: 0 !important; }
+.fold[open] summary { margin-bottom: 10px; }
+.faq dt { font-weight: 650; font-size: 14.5px; margin-top: 14px; }
+.faq dt:first-child { margin-top: 0; }
+.faq dd { margin: 4px 0 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.ogroup.flash { animation: flash 1s var(--ease); }
+@keyframes flash { 30% { box-shadow: 0 0 0 3px var(--brand-soft); border-radius: 16px; } }
+input:invalid:not(:placeholder-shown):not(:focus) { border-color: var(--danger) !important; }
+.row-2 { align-items: end; }

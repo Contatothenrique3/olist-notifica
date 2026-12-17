@@ -127,9 +127,9 @@
       <!-- PEDIDOS -->
       <section id="tab-pedidos" class="tab" hidden>
         <div class="order-stats">
-          <button class="ostat late" type="button" data-view="pendentes"><strong id="oLate">0</strong><span>atrasados</span></button>
-          <button class="ostat today-s" type="button" data-view="pendentes"><strong id="oToday">0</strong><span>despachar hoje</span></button>
-          <button class="ostat pend" type="button" data-view="pendentes"><strong id="oPend">0</strong><span>pendentes</span></button>
+          <button class="ostat late" type="button" data-view="pendentes" data-jump="g-late" aria-label="Ver atrasados"><strong id="oLate">0</strong><span>atrasados</span></button>
+          <button class="ostat today-s" type="button" data-view="pendentes" data-jump="g-today" aria-label="Ver os que vencem hoje"><strong id="oToday">0</strong><span>despachar hoje</span></button>
+          <button class="ostat pend" type="button" data-view="pendentes" data-jump="g-rest" aria-label="Ver todos os pendentes"><strong id="oPend">0</strong><span>pendentes</span></button>
         </div>
         <div class="segmented" role="tablist" aria-label="Quais pedidos mostrar">
           <button type="button" role="tab" data-view="pendentes" aria-selected="true">Pendentes</button>
@@ -151,7 +151,8 @@
         </div>
         <label class="search">
           <svg class="ic"><use href="#i-search"/></svg>
-          <input id="stockSearch" type="search" placeholder="Buscar produto ou SKU" autocomplete="off">
+          <input id="stockSearch" type="search" placeholder="Buscar produto ou SKU" autocomplete="off" enterkeyhint="search">
+          <button id="stockClear" class="search-clear" type="button" aria-label="Limpar busca" hidden><svg class="ic"><use href="#i-x"/></svg></button>
         </label>
         <h2 class="section-title">Precisam de reposição</h2>
         <ul id="stockList" class="stock-list"></ul>
@@ -184,24 +185,24 @@
 
           <h2>Pedidos pendentes</h2>
           <label class="switch"><span>Lembrar dos pedidos que ainda não foram enviados</span><input type="checkbox" name="notify_pending"><i></i></label>
-          <label class="field"><span>Mandar o resumo a cada (horas)</span><input type="number" name="pending_remind_hours" min="1" max="24" step="1" inputmode="numeric"></label>
+          <label class="field" id="remindField"><span>Mandar o resumo a cada (horas)</span><input type="number" name="pending_remind_hours" min="1" max="24" step="1" inputmode="numeric"></label>
           <p class="hint">Você também recebe um aviso quando faltam 3 horas para o prazo de despacho de um pedido.</p>
 
           <h2>Regras</h2>
           <label class="switch"><span>Usar o estoque mínimo cadastrado em cada produto</span><input type="checkbox" name="use_product_minimum"><i></i></label>
           <div class="row-2">
-            <label class="field"><span>Estoque baixo a partir de</span><input type="number" name="low_stock_threshold" min="0" step="1" inputmode="numeric"></label>
-            <label class="field"><span>Vendas a partir de (R$)</span><input type="number" name="min_sale_value" min="0" step="0.01" inputmode="decimal"></label>
+            <label class="field"><span>Estoque baixo com até (unidades)</span><input type="number" name="low_stock_threshold" min="0" max="100000" step="1" inputmode="numeric"></label>
+            <label class="field"><span>Vendas a partir de (R$)</span><input type="number" name="min_sale_value" min="0" max="1000000" step="0.01" inputmode="decimal"></label>
           </div>
-          <p class="hint">O limite vale para produtos sem estoque mínimo cadastrado na Olist.</p>
+          <p class="hint" id="thresholdHint">O limite vale para produtos sem estoque mínimo cadastrado na Olist. Vendas abaixo do valor mínimo não geram notificação.</p>
 
           <h2>Silêncio</h2>
-          <p class="hint">Nesse horário as notificações chegam sem som.</p>
+          <p class="hint">Nesse horário as notificações chegam sem som. Deixe os dois campos vazios para desligar.</p>
           <div class="row-2">
             <label class="field"><span>Das</span><input type="time" name="quiet_start"></label>
             <label class="field"><span>Até</span><input type="time" name="quiet_end"></label>
           </div>
-          <p id="savedMsg" class="saved" role="status" hidden><svg class="ic"><use href="#i-check"/></svg>Salvo</p>
+          <p id="quietHint" class="hint warn-text" hidden></p>
         </form>
 
         <div class="group">
@@ -225,21 +226,38 @@
           <h2>Usuários</h2>
           <ul id="usersList" class="users"></ul>
           <form id="newUserForm" class="new-user">
-            <input name="username" type="text" placeholder="Novo usuário" aria-label="Novo usuário" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+            <input name="username" type="text" placeholder="Novo usuário" aria-label="Novo usuário" autocapitalize="none" autocorrect="off" spellcheck="false" required pattern="[a-zA-Z0-9._\-]{3,30}" title="3 a 30 letras, números, ponto, hífen ou _">
             <input name="password" type="password" placeholder="Senha (mín. 8)" aria-label="Senha do novo usuário" autocomplete="new-password" minlength="8" required>
-            <button class="btn" type="submit"><svg class="ic"><use href="#i-plus"/></svg>Adicionar</button>
+            <button class="btn" type="submit"><svg class="ic"><use href="#i-plus"/></svg>Adicionar usuário</button>
           </form>
+          <p class="hint">Usuário: 3 a 30 letras, números, ponto, hífen ou _. Senha: pelo menos 8 caracteres.</p>
         </div>
 
-        <div class="group" id="webhookCard" hidden>
-          <h2>Avisos instantâneos (opcional)</h2>
-          <p class="muted small">Na Olist: Configurações → Geral → Outras configurações → Webhooks. Cole este endereço em Vendas e Estoque para as notificações chegarem na hora.</p>
-          <button id="webhookUrl" class="copy" type="button"></button>
-        </div>
+        <details class="group fold" id="webhookCard" hidden>
+          <summary><h2>Avisos instantâneos (opcional)</h2></summary>
+          <p class="muted small">Sem isso, o app confere a Olist a cada 2 minutos. Para os avisos chegarem na hora: na Olist, abra Configurações → Geral → Outras configurações → Webhooks e cole este endereço em Vendas e em Estoque.</p>
+          <button id="webhookUrl" class="copy" type="button" aria-label="Copiar endereço do webhook"></button>
+        </details>
+
+        <details class="group fold" id="helpCard">
+          <summary><h2>Ajuda</h2></summary>
+          <dl class="faq">
+            <dt>De quanto em quanto tempo o app confere a Olist?</dt>
+            <dd>A cada 2 minutos, mesmo com o app fechado. O ponto verde no topo mostra a última verificação. Em Ajustes, “Verificar agora” confere na hora.</dd>
+            <dt>O status de um pedido do Mercado Livre está atrasado. E agora?</dt>
+            <dd>O app mostra o que está na Olist. Se a Olist demorar, abra Vendas → Pedidos no e-commerce, marque os pedidos e toque em “Sincronizar situação”. Em até 2 minutos o app atualiza.</dd>
+            <dt>O que é “atrasado”, “despachar hoje” e “agendado”?</dt>
+            <dd>Atrasado: o prazo de despacho do marketplace já passou. Despachar hoje: o prazo vence hoje. Agendado: o Mercado Livre só libera a etiqueta no dia indicado; você recebe um aviso de manhã nesse dia.</dd>
+            <dt>Quando chegam os lembretes?</dt>
+            <dd>Um aviso 3 horas antes do prazo de cada pedido, e um resumo dos pendentes no intervalo que você escolher. No horário de silêncio eles chegam sem som.</dd>
+            <dt>Não recebo notificações.</dt>
+            <dd>Instale o app na tela inicial, toque em “Ativar” e depois em “Enviar teste”, em Este aparelho. Se o teste não chegar, verifique se as notificações do Chrome estão liberadas no celular.</dd>
+          </dl>
+        </details>
 
         <div class="account">
           <span id="accountInfo" class="muted small"></span>
-          <button id="logoutBtn" class="btn ghost" type="button">Sair</button>
+          <button id="logoutBtn" class="btn ghost" type="button">Sair da conta</button>
         </div>
       </section>
     </main>
@@ -255,7 +273,7 @@
     <form method="dialog"><button class="btn primary full">Entendi</button></form>
   </dialog>
 
-  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden><span id="toastMsg"></span><button id="toastAction" type="button" hidden></button></div>
   <script src="./config.js"></script>
   <script src="./app.js" type="module"></script>
 </body>
