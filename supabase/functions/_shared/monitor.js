@@ -19,9 +19,11 @@ function toTs(v) {
   return isNaN(d) ? null : d.toISOString();
 }
 const hhmm = (iso) => new Intl.DateTimeFormat('pt-BR', { timeZone: env.timezone, hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+/** Valor do pedido. A lista da Olist chama de "valor"; o detalhe (/pedidos/{id}) chama de "valorTotalPedido". */
+export const orderValue = (o) => Number(o.valor ?? o.valorTotalPedido ?? 0) || 0;
 function orderRow(o) {
   return {
-    id: Number(o.id), numero: String(o.numeroPedido ?? o.id), situacao: o.situacao ?? null, valor: Number(o.valor || 0),
+    id: Number(o.id), numero: String(o.numeroPedido ?? o.id), situacao: o.situacao ?? null, valor: orderValue(o),
     canal: o.ecommerce?.canalVenda || o.ecommerce?.nome || null, cliente: o.cliente?.nome || null,
     criado_em: toTs(o.dataCriacao), data_limite: toTs(o.dataLimiteDespacho), updated_at: nowIso(),
   };
@@ -204,7 +206,8 @@ async function refreshPending(ctx) {
     let o;
     try { o = await ctx.client.getOrder(r.id); } catch (e) { if (e.outOfTime || e.notConnected) throw e; continue; }
     if (!o) continue;
-    upd.push({ ...orderRow({ ...o, id: r.id }), criado_em: r.criado_em || toTs(o.dataCriacao), data_limite: r.data_limite || toTs(o.dataLimiteDespacho) });
+    const row = orderRow({ ...o, id: r.id });
+    upd.push({ ...row, valor: row.valor || Number(r.valor || 0), criado_em: r.criado_em || toTs(o.dataCriacao), data_limite: r.data_limite || toTs(o.dataLimiteDespacho) });
     if (o.situacao === CANCELADA && r.situacao !== CANCELADA && ctx.s.notify_cancel) {
       ctx.out.push({
         event: { kind: 'cancel', title: `Pedido #${r.numero} cancelado`, body: `${brl(r.valor)}${r.cliente ? ` · ${r.cliente}` : ''}`, data: { orderId: r.id, numero: r.numero, valor: -Number(r.valor || 0), canal: r.canal, cliente: r.cliente } },
@@ -215,6 +218,18 @@ async function refreshPending(ctx) {
   if (upd.length) {
     await db.upsert('orders', upd);
     await db.upsert('orders_seen', upd.map((u) => ({ id: u.id, situacao: u.situacao })));
+  }
+}
+
+/** Conserta pedidos gravados com valor zero (o detalhe da Olist usa outro nome para o valor). Poucos por rodada. */
+async function repairValues(ctx) {
+  const rows = await db.select('orders', 'valor=eq.0&select=id&order=criado_em.desc&limit=5');
+  for (const r of rows) {
+    if (ctx.left() < 6000) break;
+    let o;
+    try { o = await ctx.client.getOrder(r.id); } catch (e) { if (e.outOfTime || e.notConnected) throw e; continue; }
+    const valor = o ? orderValue(o) : 0;
+    if (valor > 0) await db.update('orders', `id=eq.${Number(r.id)}`, { valor });
   }
 }
 
@@ -339,7 +354,7 @@ export async function runCycle({ budgetMs = 20_000 } = {}) {
       status.last_error = 'Olist não conectada';
       return { notConnected: true };
     }
-    const steps = [checkOrders, remindPending, applySettingsChange, checkStock, refreshPending, warmMeta];
+    const steps = [checkOrders, remindPending, applySettingsChange, checkStock, refreshPending, repairValues, warmMeta];
     for (const step of steps) {
       if (ctx.left() < 4000) break;
       try { await step(ctx); }
