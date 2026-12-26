@@ -325,8 +325,8 @@ const SITUACAO = { 0: 'Aberto', 1: 'Faturado', 2: 'Cancelado', 3: 'Aprovado', 4:
 const PENDENTES = new Set([0, 1, 3, 4, 7, 8]);
 const isPending = (o) => PENDENTES.has(Number(o.situacao));
 const dayStart = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
-/** Envio agendado (ex.: ML "para enviar no dia 11"): prazo 3+ dias depois da compra. */
-const isScheduled = (o) => !!(o.data_limite && o.criado_em) && (dayStart(o.data_limite) - dayStart(o.criado_em)) / 864e5 >= 3;
+/** Envio agendado (ex.: ML "para enviar no dia 11"): prazo 3+ dias depois da compra. No prazo estimado (TikTok), a etiqueta já está liberada. */
+const isScheduled = (o) => !!(o.data_limite && o.criado_em) && !o.data_limite_estimada && (dayStart(o.data_limite) - dayStart(o.criado_em)) / 864e5 >= 3;
 const notReleased = (o) => isPending(o) && isScheduled(o) && dayStart(o.data_limite) > dayStart(Date.now());
 function urgency(o) {
   if (!isPending(o) || !o.data_limite) return 'normal';
@@ -362,7 +362,7 @@ function orderItem(o, animate) {
     <div class="val">${brl(o.valor)}</div>
     <div class="who">${esc([c.name, prettyName(o.cliente)].filter(Boolean).join(' · '))}</div>
     <div class="meta"><span class="sit ${sitClass}">${esc(SITUACAO[sit] || `Situação ${sit}`)}</span>
-      ${isPending(o) && o.data_limite ? `<span class="due${notReleased(o) ? ' sched' : ''}"><svg class="ic"><use href="#i-clock"/></svg>${dueText(o)}</span>` : ''}</div></li>`;
+      ${isPending(o) && o.data_limite ? `<span class="due${notReleased(o) ? ' sched' : ''}"><svg class="ic"><use href="#i-clock"/></svg>${dueText(o)}${o.data_limite_estimada ? ' (estimado)' : ''}</span>` : ''}</div></li>`;
 }
 function renderOrders() {
   const pend = state.orders.filter(isPending);
@@ -404,8 +404,8 @@ function renderOrders() {
 async function renderPedidos() {
   const since = new Date(Date.now() - 7 * 86400e3).toISOString();
   const [recent, pendOld] = await Promise.all([
-    sb(`orders?select=id,numero,situacao,valor,canal,cliente,criado_em,data_limite,updated_at&criado_em=gte.${since}&order=criado_em.desc&limit=500`),
-    sb(`orders?select=id,numero,situacao,valor,canal,cliente,criado_em,data_limite,updated_at&situacao=in.(${[...PENDENTES].join(',')})&criado_em=lt.${since}&limit=200`),
+    sb(`orders?select=id,numero,situacao,valor,canal,cliente,criado_em,data_limite,data_limite_estimada,updated_at&criado_em=gte.${since}&order=criado_em.desc&limit=500`),
+    sb(`orders?select=id,numero,situacao,valor,canal,cliente,criado_em,data_limite,data_limite_estimada,updated_at&situacao=in.(${[...PENDENTES].join(',')})&criado_em=lt.${since}&limit=200`),
   ]);
   state.orders = [...recent, ...pendOld].sort((a, b) => (a.data_limite || '9') < (b.data_limite || '9') ? -1 : 1);
   if (state.orderView === 'todos') state.orders.sort((a, b) => (b.criado_em || '') > (a.criado_em || '') ? 1 : -1);

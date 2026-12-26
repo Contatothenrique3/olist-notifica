@@ -197,6 +197,49 @@ alter table public.settings drop constraint if exists settings_pending_remind_ho
 alter table public.settings add constraint settings_pending_remind_hours_check check (pending_remind_hours >= 1 and pending_remind_hours <= 24);
 grant update (notify_pending, pending_remind_hours) on public.settings to authenticated;
 
+-- ---------------------------------------------------------------- prazo estimado do TikTok Shop
+-- A Olist não envia dataLimiteDespacho nos pedidos do TikTok Shop. Regra conferida no TikTok (dez/2026):
+-- 2 dias úteis depois da compra, até 23:59; sábado, domingo, 24/12 e feriado não contam.
+-- A estimativa termina em 23:59:00 e o prazo real do TikTok em 23:59:59: assim os dois não se confundem.
+alter table public.orders add column if not exists data_limite_estimada boolean not null default false;
+
+create or replace function public.prazo_estimado_tiktok(criado timestamptz) returns timestamptz
+language plpgsql stable set search_path = '' as $$
+declare d date := (criado at time zone 'America/Sao_Paulo')::date; uteis integer := 0;
+begin
+  while uteis < 2 loop
+    d := d + 1;
+    -- feriados nacionais de data fixa; os móveis ficam de fora, e a estimativa sai mais cedo, nunca mais tarde
+    if extract(isodow from d) < 6 and to_char(d, 'MM-DD') not in
+      ('01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-24', '12-25') then
+      uteis := uteis + 1;
+    end if;
+  end loop;
+  return (d + time '23:59') at time zone 'America/Sao_Paulo';
+end $$;
+
+create or replace function public.orders_prazo_tiktok() returns trigger
+language plpgsql set search_path = '' as $$
+declare estimado timestamptz;
+begin
+  if new.canal is distinct from 'TikTok Shop' or new.criado_em is null then
+    new.data_limite_estimada := false;
+    return new;
+  end if;
+  estimado := public.prazo_estimado_tiktok(new.criado_em);
+  new.data_limite := coalesce(new.data_limite, estimado);
+  new.data_limite_estimada := new.data_limite = estimado;
+  if new.data_limite_estimada then new.release_alerted := true; end if; -- não é envio agendado: sem aviso de "etiqueta liberada"
+  return new;
+end $$;
+drop trigger if exists orders_prazo_tiktok on public.orders;
+create trigger orders_prazo_tiktok before insert or update on public.orders for each row execute function public.orders_prazo_tiktok();
+revoke execute on function public.prazo_estimado_tiktok(timestamptz), public.orders_prazo_tiktok() from public, anon, authenticated;
+grant execute on function public.prazo_estimado_tiktok(timestamptz) to service_role;
+
+-- pedidos pendentes que já estavam sem prazo
+update public.orders set data_limite = null where canal = 'TikTok Shop' and data_limite is null and situacao in (0,1,3,4,7,8);
+
 -- ---------------------------------------------------------------- agendador (a cada 2 minutos)
 -- Troque SEU-PROJETO pelo ref do seu projeto Supabase.
 create extension if not exists pg_cron;
